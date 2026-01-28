@@ -139,16 +139,26 @@ export default function PropertyMap() {
 
   const filteredProperties = properties.filter((p) => {
     if (filter === "large") return p.acres >= 50;
-    if (filter === "affordable") return p.priceNum <= 500000;
+    if (filter === "affordable") return p.priceNum <= 300000;
     return true;
   });
 
   const center: [number, number] = [37.8450, -120.1800];
 
+  const [showList, setShowList] = useState(false);
+
   return (
-    <div className="h-screen w-full flex flex-col md:flex-row">
+    <div className="h-screen w-full flex flex-col md:flex-row relative">
+      {/* Mobile Toggle */}
+      <button
+        onClick={() => setShowList(!showList)}
+        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[1001] bg-emerald-700 text-white px-4 py-2 rounded-full shadow-lg text-sm font-medium"
+      >
+        {showList ? "Show Map" : `View List (${filteredProperties.length})`}
+      </button>
+
       {/* Sidebar */}
-      <div className="w-full md:w-96 bg-white border-r border-stone-200 flex flex-col overflow-hidden">
+      <div className={`${showList ? 'flex' : 'hidden'} md:flex w-full md:w-96 bg-white border-r border-stone-200 flex-col overflow-hidden absolute md:relative inset-0 z-[1000] md:z-auto`}>
         {/* Header */}
         <div className="p-4 border-b border-stone-200 bg-gradient-to-br from-emerald-800 to-emerald-900 text-white">
           <h1 className="text-xl font-semibold">Groveland Land Explorer</h1>
@@ -180,7 +190,7 @@ export default function PropertyMap() {
                 filter === "affordable" ? "bg-emerald-700 text-white" : "bg-white border border-stone-300 text-stone-600 hover:bg-stone-100"
               }`}
             >
-              Under $500K
+              Under $300K
             </button>
           </div>
         </div>
