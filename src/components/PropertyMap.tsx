@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { properties, landmarks, marketStats, highway120Route, Property } from "@/data/properties";
 
-// Fix Leaflet marker icons
+// Icons
 const defaultIcon = L.icon({
   iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
   iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
@@ -16,8 +17,17 @@ const defaultIcon = L.icon({
   shadowSize: [41, 41],
 });
 
-const highlightIcon = L.icon({
+const selectedIcon = L.icon({
   iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png",
+  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
+const offMarketIcon = L.icon({
+  iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-gold.png",
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
   iconSize: [25, 41],
   iconAnchor: [12, 41],
@@ -27,125 +37,62 @@ const highlightIcon = L.icon({
 
 L.Marker.prototype.options.icon = defaultIcon;
 
-// Property data
-const properties = [
-  {
-    id: 1,
-    name: "Highway 120 Commercial Parcel",
-    acres: 88.13,
-    price: "Contact Agent",
-    priceNum: 450000,
-    lat: 37.8425,
-    lng: -120.2280,
-    description: "1,022 ft of commercial frontage on Highway 120, west of Groveland. Historic barn on property. Old Hetch Hetchy railroad right-of-way runs through.",
-    zoning: "Commercial",
-    highlights: ["Highway frontage", "Historic barn", "Railroad ROW"],
-    source: "Tuolumne Homes",
-  },
-  {
-    id: 2,
-    name: "Neuman Ranch",
-    acres: 472.72,
-    price: "$2,350,000",
-    priceNum: 2350000,
-    lat: 37.8650,
-    lng: -120.2850,
-    description: "Beautiful multi-parcel property near Big Oak Flat and Groveland. In the heart of Tuolumne County gold country, short drive to Yosemite.",
-    zoning: "Agricultural/Residential",
-    highlights: ["Multi-parcel", "Gold country", "Near Big Oak Flat"],
-    source: "LandWatch",
-  },
-  {
-    id: 3,
-    name: "Espinoza Ranch",
-    acres: 835,
-    price: "$4,150,000",
-    priceNum: 4150000,
-    lat: 37.8180,
-    lng: -120.1950,
-    description: "Massive 835-acre property on Corcoran Gray Rd. Just 45 minutes from Yosemite National Park. One of the largest available parcels in the area.",
-    zoning: "Agricultural",
-    highlights: ["835 acres", "45 min to Yosemite", "Largest parcel"],
-    source: "LandSearch",
-  },
-  {
-    id: 4,
-    name: "Mixed-Use Highway 120",
-    acres: 15,
-    price: "$595,000",
-    priceNum: 595000,
-    lat: 37.8320,
-    lng: -120.1890,
-    description: "Mixed-use development opportunity on Highway 120 corridor. Commercial highway frontage with remainder zoned residential estate.",
-    zoning: "Mixed Commercial/Residential",
-    highlights: ["Mixed-use", "Highway frontage", "Development ready"],
-    source: "Homes & Land",
-  },
-  {
-    id: 5,
-    name: "Highway 120 Vacant Land",
-    acres: 29,
-    price: "$300,000",
-    priceNum: 300000,
-    lat: 37.8510,
-    lng: -120.2420,
-    description: "Raw vacant land with highway access. Great entry point for land investment in the Yosemite gateway corridor.",
-    zoning: "Residential",
-    highlights: ["Entry price point", "Highway access", "29 acres"],
-    source: "RE/MAX",
-  },
-  {
-    id: 6,
-    name: "Old Highway 120 Parcel",
-    acres: 5,
-    price: "$189,000",
-    priceNum: 189000,
-    lat: 37.8380,
-    lng: -120.2100,
-    description: "Located just off Old Highway 120 on scenic route to Yosemite. Breathtaking views, gentle rolling terrain. Perfect for dream home or private retreat.",
-    zoning: "Residential",
-    highlights: ["Views", "Rolling terrain", "Scenic route"],
-    source: "Homes.com",
-  },
-];
+const formatPrice = (price: number | null) => {
+  if (!price) return "Off-Market";
+  if (price >= 1000000) return `$${(price / 1000000).toFixed(1)}M`;
+  return `$${(price / 1000).toFixed(0)}K`;
+};
 
-// Highway 120 route (approximate)
-const highway120Route: [number, number][] = [
-  [37.8950, -120.3500], // West of Groveland
-  [37.8750, -120.3100],
-  [37.8550, -120.2700], // Groveland
-  [37.8450, -120.2400],
-  [37.8400, -120.2100],
-  [37.8380, -120.1800],
-  [37.8420, -120.1400],
-  [37.8500, -120.1000],
-  [37.8600, -120.0600], // Towards Big Oak Flat
-  [37.8750, -120.0200],
-  [37.8850, -119.9800], // Towards Yosemite entrance
-];
+const getRiskColor = (risk: string) => {
+  switch (risk) {
+    case "Low": return "bg-green-100 text-green-800";
+    case "Moderate": return "bg-yellow-100 text-yellow-800";
+    case "Severe": return "bg-orange-100 text-orange-800";
+    case "Extreme": return "bg-red-100 text-red-800";
+    default: return "bg-gray-100 text-gray-800";
+  }
+};
 
-// Points of interest
-const landmarks = [
-  { name: "Groveland", lat: 37.8494, lng: -120.2311, type: "town" },
-  { name: "Big Oak Flat", lat: 37.8500, lng: -120.0150, type: "town" },
-  { name: "Yosemite West Entrance", lat: 37.8867, lng: -119.8442, type: "park" },
-  { name: "Rush Creek Lodge", lat: 37.8456, lng: -120.0789, type: "resort" },
-  { name: "AutoCamp Yosemite", lat: 37.8380, lng: -120.1520, type: "resort" },
-];
+const getScoreColor = (score: number) => {
+  if (score >= 85) return "text-emerald-600";
+  if (score >= 70) return "text-blue-600";
+  if (score >= 55) return "text-yellow-600";
+  return "text-gray-600";
+};
 
 export default function PropertyMap() {
-  const [selectedProperty, setSelectedProperty] = useState<typeof properties[0] | null>(null);
-  const [filter, setFilter] = useState<"all" | "large" | "affordable">("all");
-
-  const filteredProperties = properties.filter((p) => {
-    if (filter === "large") return p.acres >= 50;
-    if (filter === "affordable") return p.priceNum <= 300000;
-    return true;
+  const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const [showList, setShowList] = useState(false);
+  const [filters, setFilters] = useState({
+    maxPrice: 500000,
+    minAcres: 0,
+    showOffMarket: true,
+    showListed: true,
+    maxFireRisk: "Extreme" as string,
   });
+  const [sortBy, setSortBy] = useState<"score" | "price" | "acres" | "pricePerAcre">("score");
+
+  const filteredProperties = useMemo(() => {
+    return properties
+      .filter((p) => {
+        if (p.askingPrice && p.askingPrice > filters.maxPrice) return false;
+        if (p.acres < filters.minAcres) return false;
+        if (!filters.showOffMarket && p.status === "off-market") return false;
+        if (!filters.showListed && p.status === "listed") return false;
+        return true;
+      })
+      .sort((a, b) => {
+        switch (sortBy) {
+          case "score": return b.opportunityScore - a.opportunityScore;
+          case "price": return (a.askingPrice || a.estimatedValue) - (b.askingPrice || b.estimatedValue);
+          case "acres": return b.acres - a.acres;
+          case "pricePerAcre": return a.pricePerAcre - b.pricePerAcre;
+          default: return 0;
+        }
+      });
+  }, [filters, sortBy]);
 
   const center: [number, number] = [37.8450, -120.1800];
-
-  const [showList, setShowList] = useState(false);
 
   return (
     <div className="h-screen w-full flex flex-col md:flex-row relative">
@@ -154,44 +101,77 @@ export default function PropertyMap() {
         onClick={() => setShowList(!showList)}
         className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[1001] bg-emerald-700 text-white px-4 py-2 rounded-full shadow-lg text-sm font-medium"
       >
-        {showList ? "Show Map" : `View List (${filteredProperties.length})`}
+        {showList ? "📍 Show Map" : `📋 View List (${filteredProperties.length})`}
       </button>
 
       {/* Sidebar */}
-      <div className={`${showList ? 'flex' : 'hidden'} md:flex w-full md:w-96 bg-white border-r border-stone-200 flex-col overflow-hidden absolute md:relative inset-0 z-[1000] md:z-auto`}>
+      <div className={`${showList ? "flex" : "hidden"} md:flex w-full md:w-[420px] bg-white border-r border-stone-200 flex-col overflow-hidden absolute md:relative inset-0 z-[1000] md:z-auto`}>
         {/* Header */}
         <div className="p-4 border-b border-stone-200 bg-gradient-to-br from-emerald-800 to-emerald-900 text-white">
-          <h1 className="text-xl font-semibold">Groveland Land Explorer</h1>
+          <h1 className="text-xl font-bold">🏔️ Groveland Land Intel</h1>
           <p className="text-emerald-200 text-sm mt-1">Highway 120 → Yosemite Corridor</p>
+          <div className="flex gap-4 mt-2 text-xs text-emerald-300">
+            <span>{filteredProperties.length} properties</span>
+            <span>•</span>
+            <span>Updated {marketStats.lastUpdated}</span>
+          </div>
         </div>
 
         {/* Filters */}
-        <div className="p-3 border-b border-stone-200 bg-stone-50">
-          <div className="flex gap-2">
-            <button
-              onClick={() => setFilter("all")}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
-                filter === "all" ? "bg-emerald-700 text-white" : "bg-white border border-stone-300 text-stone-600 hover:bg-stone-100"
-              }`}
+        <div className="p-3 border-b border-stone-200 bg-stone-50 space-y-3">
+          <div className="flex gap-2 flex-wrap">
+            <select
+              value={filters.maxPrice}
+              onChange={(e) => setFilters({ ...filters, maxPrice: Number(e.target.value) })}
+              className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
             >
-              All ({properties.length})
-            </button>
-            <button
-              onClick={() => setFilter("large")}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
-                filter === "large" ? "bg-emerald-700 text-white" : "bg-white border border-stone-300 text-stone-600 hover:bg-stone-100"
-              }`}
+              <option value={200000}>Under $200K</option>
+              <option value={300000}>Under $300K</option>
+              <option value={500000}>Under $500K</option>
+              <option value={1000000}>Under $1M</option>
+              <option value={5000000}>All Prices</option>
+            </select>
+            <select
+              value={filters.minAcres}
+              onChange={(e) => setFilters({ ...filters, minAcres: Number(e.target.value) })}
+              className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
             >
-              50+ Acres
-            </button>
-            <button
-              onClick={() => setFilter("affordable")}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
-                filter === "affordable" ? "bg-emerald-700 text-white" : "bg-white border border-stone-300 text-stone-600 hover:bg-stone-100"
-              }`}
+              <option value={0}>Any Size</option>
+              <option value={5}>5+ Acres</option>
+              <option value={20}>20+ Acres</option>
+              <option value={50}>50+ Acres</option>
+              <option value={100}>100+ Acres</option>
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
             >
-              Under $300K
-            </button>
+              <option value="score">Best Opportunity</option>
+              <option value="price">Lowest Price</option>
+              <option value="acres">Most Acres</option>
+              <option value="pricePerAcre">Best $/Acre</option>
+            </select>
+          </div>
+          <div className="flex gap-3 text-xs">
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={filters.showListed}
+                onChange={(e) => setFilters({ ...filters, showListed: e.target.checked })}
+                className="rounded"
+              />
+              <span className="text-blue-600">● Listed</span>
+            </label>
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={filters.showOffMarket}
+                onChange={(e) => setFilters({ ...filters, showOffMarket: e.target.checked })}
+                className="rounded"
+              />
+              <span className="text-amber-600">● Off-Market</span>
+            </label>
           </div>
         </div>
 
@@ -206,30 +186,48 @@ export default function PropertyMap() {
               }`}
             >
               <div className="flex justify-between items-start mb-1">
-                <h3 className="font-medium text-stone-900 text-sm">{property.name}</h3>
-                <span className="text-emerald-700 font-semibold text-sm">{property.price}</span>
+                <div className="flex items-center gap-2">
+                  <span className={`text-lg font-bold ${getScoreColor(property.opportunityScore)}`}>
+                    {property.opportunityScore}
+                  </span>
+                  <h3 className="font-medium text-stone-900 text-sm">{property.name}</h3>
+                </div>
+                <span className={`font-semibold text-sm ${property.askingPrice ? "text-emerald-700" : "text-amber-600"}`}>
+                  {formatPrice(property.askingPrice)}
+                </span>
               </div>
-              <div className="flex gap-3 text-xs text-stone-500 mb-2">
+              <div className="flex gap-2 text-xs text-stone-500 mb-2">
                 <span>{property.acres} acres</span>
                 <span>•</span>
-                <span>{property.zoning}</span>
+                <span>${property.pricePerAcre.toLocaleString()}/acre</span>
+                <span>•</span>
+                <span>{property.distanceToYosemite}mi to Yosemite</span>
               </div>
               <div className="flex flex-wrap gap-1">
-                {property.highlights.slice(0, 2).map((h) => (
-                  <span key={h} className="px-2 py-0.5 bg-stone-100 rounded text-xs text-stone-600">
-                    {h}
+                <span className={`px-1.5 py-0.5 rounded text-xs ${property.status === "listed" ? "bg-blue-100 text-blue-700" : "bg-amber-100 text-amber-700"}`}>
+                  {property.status === "listed" ? "Listed" : "Off-Market"}
+                </span>
+                <span className={`px-1.5 py-0.5 rounded text-xs ${getRiskColor(property.fireRisk)}`}>
+                  🔥 {property.fireRisk}
+                </span>
+                {property.daysOnMarket && property.daysOnMarket > 150 && (
+                  <span className="px-1.5 py-0.5 rounded text-xs bg-purple-100 text-purple-700">
+                    {property.daysOnMarket}d — Negotiate!
                   </span>
-                ))}
+                )}
               </div>
             </div>
           ))}
         </div>
 
-        {/* Stats Footer */}
-        <div className="p-3 border-t border-stone-200 bg-stone-50 text-xs text-stone-500">
-          <div className="flex justify-between">
-            <span>Total acreage: {filteredProperties.reduce((a, p) => a + p.acres, 0).toLocaleString()}</span>
-            <span>Avg: ~$5K/acre</span>
+        {/* Market Stats Footer */}
+        <div className="p-3 border-t border-stone-200 bg-stone-50 text-xs">
+          <div className="font-medium mb-1">📊 Market Insights</div>
+          <div className="grid grid-cols-2 gap-x-4 text-stone-600">
+            <span>Median: ${marketStats.medianPricePerAcre.toLocaleString()}/acre</span>
+            <span>Avg DOM: {marketStats.averageDaysOnMarket} days</span>
+            <span>Total listings: {marketStats.totalListings}</span>
+            <span>Vacant land: {marketStats.vacantLandListings}</span>
           </div>
         </div>
       </div>
@@ -242,31 +240,38 @@ export default function PropertyMap() {
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          {/* Highway 120 line */}
           <Polyline positions={highway120Route} color="#059669" weight={4} opacity={0.6} />
 
-          {/* Property markers */}
           {filteredProperties.map((property) => (
             <Marker
               key={property.id}
               position={[property.lat, property.lng]}
-              icon={selectedProperty?.id === property.id ? highlightIcon : defaultIcon}
-              eventHandlers={{
-                click: () => setSelectedProperty(property),
-              }}
+              icon={
+                selectedProperty?.id === property.id
+                  ? selectedIcon
+                  : property.status === "off-market"
+                  ? offMarketIcon
+                  : defaultIcon
+              }
+              eventHandlers={{ click: () => setSelectedProperty(property) }}
             >
               <Popup>
-                <div className="min-w-[200px]">
-                  <h3 className="font-semibold text-sm">{property.name}</h3>
-                  <p className="text-emerald-700 font-medium">{property.price}</p>
-                  <p className="text-xs text-stone-600 mt-1">{property.acres} acres • {property.zoning}</p>
-                  <p className="text-xs text-stone-500 mt-2">{property.description}</p>
+                <div className="min-w-[220px]">
+                  <div className="flex justify-between items-start">
+                    <h3 className="font-semibold text-sm">{property.name}</h3>
+                    <span className={`text-lg font-bold ${getScoreColor(property.opportunityScore)}`}>
+                      {property.opportunityScore}
+                    </span>
+                  </div>
+                  <p className="text-emerald-700 font-medium">{formatPrice(property.askingPrice)}</p>
+                  <p className="text-xs text-stone-600 mt-1">
+                    {property.acres} acres • ${property.pricePerAcre.toLocaleString()}/acre
+                  </p>
                 </div>
               </Popup>
             </Marker>
           ))}
 
-          {/* Landmark markers */}
           {landmarks.map((landmark) => (
             <Marker
               key={landmark.name}
@@ -281,10 +286,8 @@ export default function PropertyMap() {
               })}
             >
               <Popup>
-                <div className="text-sm">
-                  <strong>{landmark.name}</strong>
-                  <p className="text-xs text-stone-500 capitalize">{landmark.type}</p>
-                </div>
+                <strong>{landmark.name}</strong>
+                <p className="text-xs text-stone-500 capitalize">{landmark.type}</p>
               </Popup>
             </Marker>
           ))}
@@ -295,49 +298,128 @@ export default function PropertyMap() {
           <div className="font-medium mb-2">Legend</div>
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-1 bg-emerald-600 rounded"></div>
-              <span>Highway 120</span>
+              <div className="w-3 h-5 bg-blue-500 rounded-sm"></div>
+              <span>Listed</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-3 h-5 bg-amber-500 rounded-sm"></div>
+              <span>Off-Market</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-green-500"></div>
-              <span>Yosemite Entrance</span>
+              <span>Yosemite</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-              <span>Existing Resorts</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-stone-400"></div>
-              <span>Towns</span>
+              <span>Resorts</span>
             </div>
           </div>
         </div>
 
         {/* Selected Property Detail */}
         {selectedProperty && (
-          <div className="absolute top-4 left-4 right-4 md:left-auto md:right-4 md:w-80 bg-white rounded-lg shadow-xl p-4 z-[1000]">
-            <button
-              onClick={() => setSelectedProperty(null)}
-              className="absolute top-2 right-2 text-stone-400 hover:text-stone-600"
-            >
-              ✕
-            </button>
-            <h3 className="font-semibold text-lg pr-6">{selectedProperty.name}</h3>
-            <p className="text-emerald-700 font-bold text-xl mt-1">{selectedProperty.price}</p>
-            <div className="flex gap-4 mt-2 text-sm text-stone-600">
-              <span>{selectedProperty.acres} acres</span>
-              <span>~${Math.round(selectedProperty.priceNum / selectedProperty.acres).toLocaleString()}/acre</span>
-            </div>
-            <p className="text-sm text-stone-600 mt-3">{selectedProperty.description}</p>
-            <div className="flex flex-wrap gap-1 mt-3">
-              {selectedProperty.highlights.map((h) => (
-                <span key={h} className="px-2 py-1 bg-emerald-100 text-emerald-800 rounded text-xs font-medium">
-                  {h}
-                </span>
-              ))}
-            </div>
-            <div className="mt-3 pt-3 border-t border-stone-200 text-xs text-stone-500">
-              Zoning: {selectedProperty.zoning} • Source: {selectedProperty.source}
+          <div className="absolute top-4 left-4 right-4 md:left-auto md:right-4 md:w-96 bg-white rounded-lg shadow-xl z-[1000] max-h-[80vh] overflow-y-auto">
+            <div className="p-4">
+              <button
+                onClick={() => setSelectedProperty(null)}
+                className="absolute top-2 right-2 text-stone-400 hover:text-stone-600 text-xl"
+              >
+                ✕
+              </button>
+              
+              <div className="flex items-start justify-between pr-6">
+                <h3 className="font-bold text-lg">{selectedProperty.name}</h3>
+                <div className={`text-2xl font-bold ${getScoreColor(selectedProperty.opportunityScore)}`}>
+                  {selectedProperty.opportunityScore}
+                  <span className="text-xs text-stone-400 block text-right">score</span>
+                </div>
+              </div>
+
+              <p className="text-emerald-700 font-bold text-2xl mt-2">
+                {formatPrice(selectedProperty.askingPrice)}
+                {!selectedProperty.askingPrice && (
+                  <span className="text-sm text-stone-500 font-normal ml-2">
+                    (Est: {formatPrice(selectedProperty.estimatedValue)})
+                  </span>
+                )}
+              </p>
+
+              <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+                <div className="bg-stone-50 rounded p-2">
+                  <div className="text-lg font-semibold">{selectedProperty.acres}</div>
+                  <div className="text-xs text-stone-500">Acres</div>
+                </div>
+                <div className="bg-stone-50 rounded p-2">
+                  <div className="text-lg font-semibold">${(selectedProperty.pricePerAcre / 1000).toFixed(1)}K</div>
+                  <div className="text-xs text-stone-500">Per Acre</div>
+                </div>
+                <div className="bg-stone-50 rounded p-2">
+                  <div className="text-lg font-semibold">{selectedProperty.distanceToYosemite}</div>
+                  <div className="text-xs text-stone-500">Mi to Park</div>
+                </div>
+              </div>
+
+              <p className="text-sm text-stone-600 mt-4">{selectedProperty.description}</p>
+
+              <div className="flex flex-wrap gap-1 mt-3">
+                {selectedProperty.highlights.map((h) => (
+                  <span key={h} className="px-2 py-1 bg-emerald-100 text-emerald-800 rounded text-xs font-medium">
+                    {h}
+                  </span>
+                ))}
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-stone-200">
+                <div className="text-xs font-medium mb-2">Risk Assessment</div>
+                <div className="flex gap-2">
+                  <span className={`px-2 py-1 rounded text-xs ${getRiskColor(selectedProperty.fireRisk)}`}>
+                    🔥 Fire: {selectedProperty.fireRisk}
+                  </span>
+                  <span className={`px-2 py-1 rounded text-xs ${getRiskColor(selectedProperty.floodRisk)}`}>
+                    💧 Flood: {selectedProperty.floodRisk}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-stone-200">
+                <div className="text-xs font-medium mb-2">Valuation</div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-stone-500">Assessed Value:</span>
+                    <span className="ml-1 font-medium">{formatPrice(selectedProperty.assessedValue)}</span>
+                  </div>
+                  <div>
+                    <span className="text-stone-500">Est. Market:</span>
+                    <span className="ml-1 font-medium">{formatPrice(selectedProperty.estimatedValue)}</span>
+                  </div>
+                  {selectedProperty.daysOnMarket && (
+                    <div className="col-span-2">
+                      <span className="text-stone-500">Days on Market:</span>
+                      <span className="ml-1 font-medium">{selectedProperty.daysOnMarket} days</span>
+                      {selectedProperty.daysOnMarket > 150 && (
+                        <span className="ml-2 text-purple-600">— Room to negotiate!</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-stone-200 text-xs text-stone-500">
+                <div className="flex justify-between">
+                  <span>Zoning: {selectedProperty.zoning}</span>
+                  <span>Source: {selectedProperty.source}</span>
+                </div>
+                {selectedProperty.sourceUrl && (
+                  <a
+                    href={selectedProperty.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-600 hover:underline mt-2 block"
+                  >
+                    View on {selectedProperty.source} →
+                  </a>
+                )}
+              </div>
             </div>
           </div>
         )}
